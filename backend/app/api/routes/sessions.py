@@ -22,10 +22,6 @@ class MessageOut(BaseModel):
 class SessionDetail(SessionOut):
     messages: list[MessageOut]
 
-@router.post("", response_model=SessionOut, status_code=201)
-async def create_sessions(repository: ConversationRepository = Depends(get_repository)):
-    return asdict(await repository.create_session())
-
 @router.get("", response_model=list[SessionOut])
 async def list_sessions(repository: ConversationRepository = Depends(get_repository)):
     return [asdict(s) for s in await repository.list_sessions()]

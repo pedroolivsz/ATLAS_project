@@ -1,0 +1,57 @@
+import sqlite3
+
+import pytest
+
+from app.core.database import MIGRATIONS, migrate
+from app.memory.conversation import SessionNotFound
+
+pytestmark = pytest.mark.anyio
+
+
+async def test_sessao_nova_vem_vazia(repo):
+    s = await repo.create_session()
+    got, msgs = await repo.get(s.id)
+    assert got.id == s.id and msgs == []
+
+
+async def test_mensagens_em_ordem(repo):
+    s = await repo.create_session()
+    await repo.add_exchange(s.id, "oi", "olá")
+    await repo.add_exchange(s.id, "tudo?", "sim")
+    _, msgs = await repo.get(s.id)
+    assert [(m.role, m.content) for m in msgs] == [
+        ("user", "oi"), ("assistant", "olá"), ("user", "tudo?"), ("assistant", "sim"),
+    ]
+
+
+async def test_sessao_inexistente(repo):
+    with pytest.raises(SessionNotFound):
+        await repo.get("nao-existe")
+    assert not await repo.session_exists("nao-existe")
+
+
+async def test_listagem_pela_atividade_mais_recente(repo):
+    a = await repo.create_session()
+    b = await repo.create_session()
+    assert [s.id for s in await repo.list_sessions()] == [b.id, a.id]
+    await repo.add_exchange(a.id, "x", "y")
+    assert [s.id for s in await repo.list_sessions()] == [a.id, b.id]
+
+
+async def test_dados_sobrevivem_a_novo_repositorio(repo):
+    s = await repo.create_session()
+    await repo.add_exchange(s.id, "oi", "olá")
+    from app.memory.conversation import ConversationRepository
+    _, msgs = await ConversationRepository(repo._db_path).get(s.id)
+    assert len(msgs) == 2
+
+
+async def test_migracao_idempotente(tmp_path):
+    path = tmp_path / "m.db"
+    migrate(path)
+    migrate(path)
+    conn = sqlite3.connect(path)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    finally:
+        conn.close()

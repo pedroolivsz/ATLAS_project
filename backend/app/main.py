@@ -1,9 +1,20 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.api.routes.chat import router as chat_router
+from app.api.routes.sessions import router as session_router
+from app.core.config import get_settings
+from app.core.database import migrate
 
-app = FastAPI(title="ATLAS")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    migrate(get_settings().db_path)
+    yield
+
+app = FastAPI(title="ATLAS", lifespan=lifespan)
 app.include_router(chat_router)
+app.include_router(session_router)
 
 @app.get("/health")
 async def health():

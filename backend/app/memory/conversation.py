@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlite3 import Connection
 from uuid import uuid4
 
-from core.database import connect
+from app.core.database import connect
 
 class SessionNotFound(Exception):
     pass
@@ -28,7 +28,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 class ConversationRepository:
-    def __init_(self, db_path: Path):
+    def __init__(self, db_path: Path):
         self._db_path = db_path
 
     def _exec(self, fn, *args):
