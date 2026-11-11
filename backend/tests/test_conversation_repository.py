@@ -23,7 +23,6 @@ async def test_mensagens_em_ordem(repo):
         ("user", "oi"), ("assistant", "olá"), ("user", "tudo?"), ("assistant", "sim"),
     ]
 
-
 async def test_sessao_inexistente(repo):
     with pytest.raises(SessionNotFound):
         await repo.get("nao-existe")
@@ -55,3 +54,25 @@ async def test_migracao_idempotente(tmp_path):
         assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
     finally:
         conn.close()
+
+async def test_ultimas_n_mensagens_em_ordem(repo):
+    s = await repo.create_session()
+    for i in range(3):
+        await repo.add_exchange(s.id, f"u{i}", f"a{i}")
+    msgs = await repo.recent_messages(s.id, 4)
+    assert [m.content for m in msgs] == ["u1", "a1", "u2", "a2"]
+
+
+async def test_limite_impar_comeca_em_mensagem_do_usuario(repo):
+    s = await repo.create_session()
+    for i in range(3):
+        await repo.add_exchange(s.id, f"u{i}", f"a{i}")
+    msgs = await repo.recent_messages(s.id, 3)
+    assert [m.content for m in msgs] == ["u2", "a2"]
+
+
+async def test_limite_zero_e_sessao_nova(repo):
+    s = await repo.create_session()
+    assert await repo.recent_messages(s.id, 10) == []
+    await repo.add_exchange(s.id, "oi", "olá")
+    assert await repo.recent_messages(s.id, 0) == []

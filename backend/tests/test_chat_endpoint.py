@@ -1,10 +1,12 @@
 import pytest
 from fastapi.testclient import TestClient
+import logging
 
 from app.ai.prompts import SYSTEM_PROMPT
 from app.ai.providers.base import LLMProvider, ProviderError, ProviderResponse
 from app.api.routes.chat import get_provider
 from app.api.deps import get_repository
+from app.api.deps import get_history_limit
 from app.main import app
 
 
@@ -13,6 +15,7 @@ def client(repo):
     app.dependency_overrides[get_repository] = lambda: repo
     yield TestClient(app)
     app.dependency_overrides.clear()
+    app.dependency_overrides[get_history_limit] = lambda: 10
 
 
 class FakeProvider(LLMProvider):
@@ -86,8 +89,40 @@ def test_sessao_inexistente_nao_chama_provedor(client):
     r = client.post("/chat", json={"message": "oi", "session_id": "nao-existe"})
     assert r.status_code == 404 and fake.received is None
 
-
 def test_falha_do_provedor_nao_cria_sessao(client):
     use(FakeProvider(error=ProviderError("fake", "x", 500)))
     assert client.post("/chat", json={"message": "oi"}).status_code == 502
     assert client.get("/sessions").json() == []
+
+def test_historico_enviado_ao_provedor(client):
+    fake = FakeProvider()
+    use(fake)
+    sid = client.post("/chat", json={"message": "oi"}).json()["session_id"]
+    client.post("/chat", json={"message": "e agora?", "session_id": sid})
+    assert [(m.role, m.content) for m in fake.received[1:]] == [
+        ("user", "oi"), ("assistant", "Olá, senhor."), ("user", "e agora?"),
+    ]
+
+def test_historico_respeita_o_limite(client):
+    fake = FakeProvider()
+    use(fake)
+    app.dependency_overrides[get_history_limit] = lambda: 2
+    sid = client.post("/chat", json={"message": "m0"}).json()["session_id"]
+    client.post("/chat", json={"message": "m1", "session_id": sid})
+    client.post("/chat", json={"message": "m2", "session_id": sid})
+    assert [m.content for m in fake.received[1:]] == ["m1", "Olá, senhor.", "m2"]
+
+def test_log_de_sucesso_sem_conteudo(client, caplog):
+    use(FakeProvider())
+    with caplog.at_level(logging.INFO, logger="atlas"):
+        client.post("/chat", json={"message": "segredo-123"})
+    assert "status=ok" in caplog.text and "provider=fake" in caplog.text and "latency_ms=" in caplog.text
+    assert "segredo-123" not in caplog.text and "Olá, senhor." not in caplog.text
+
+
+def test_log_de_erro_sem_mensagem_bruta(client, caplog):
+    use(FakeProvider(error=ProviderError("fake", "Invalid API Key sk-abc", 401, "http")))
+    with caplog.at_level(logging.INFO, logger="atlas"):
+        client.post("/chat", json={"message": "oi"})
+    assert "status=error" in caplog.text and "kind=http" in caplog.text and "http_status=401" in caplog.text
+    assert "Invalid API Key" not in caplog.text and "sk-abc" not in caplog.text

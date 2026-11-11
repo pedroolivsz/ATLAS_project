@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app.ai.providers.base import LLMProvider, ProviderResponse
 from app.api.deps import get_repository
 from app.api.routes.chat import get_provider
+from app.api.deps import get_history_limit
 from app.main import app
 
 class FakeProvider(LLMProvider):
@@ -20,6 +21,7 @@ def client(repo):
     app.dependency_overrides[get_provider] = lambda: FakeProvider()
     yield TestClient(app)
     app.dependency_overrides.clear()
+    app.dependency_overrides[get_history_limit] = lambda: 10
 
 def test_listar_e_recuperar(client):
     assert client.get("/sessions").json() == []

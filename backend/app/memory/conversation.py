@@ -53,6 +53,9 @@ class ConversationRepository:
     async def add_exchange(self, session_id: str, user: str, assistant: str) -> None:
         await self._run(self._add_exchange, session_id, user, assistant)
 
+    async def recent_messages(self, session_id: str, limit: int) -> list[StoredMessage]:
+        return await self._run(self._recent_messages, session_id, limit)
+
     @staticmethod
     def _create_session(conn: Connection) -> Session:
         now, sid = _now(), uuid4().hex
@@ -87,3 +90,19 @@ class ConversationRepository:
             [(session_id, "user", user, now), (session_id, "assistant", assistant, now)],
         )
         conn.execute("UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id))
+
+    @staticmethod
+    def _recent_messages(conn: Connection, session_id: str, limit: int) -> list[StoredMessage]:
+        rows = conn.execute(
+            "SELECT id, role, content, created_at FROM ("
+            "SELECT id, role, content, created_at FROM messages "
+            "WHERE session_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+            (session_id, limit),
+        ).fetchall()
+
+        msgs = [StoredMessage(**dict(response)) for response in rows]
+
+        if msgs and msgs[0].role == "assistant":
+            msgs = msgs[1:]
+
+        return msgs
