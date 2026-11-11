@@ -6,10 +6,13 @@ from app.api.routes.chat import router as chat_router
 from app.api.routes.sessions import router as session_router
 from app.core.config import get_settings
 from app.core.database import migrate
+from app.core.logging import setup_logging
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    migrate(get_settings().db_path)
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    migrate(settings.db_path)
     yield
 
 app = FastAPI(title="ATLAS", lifespan=lifespan)

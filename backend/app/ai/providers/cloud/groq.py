@@ -25,19 +25,19 @@ class GroqProvider(LLMProvider):
             async with httpx.AsyncClient(timeout=self._timeout) as client:
                 resp = await client.post(_URL, json=payload, headers=headers)
         except httpx.TimeoutException as e:
-            raise ProviderError(self.name, "timeout na requisição") from e
+            raise ProviderError(self.name, "timeout na requisição", kind="timeout") from e
         except httpx.RequestError as e:
-            raise ProviderError(self.name, f"erro de rede: {type(e).__name__}") from e
+            raise ProviderError(self.name, f"erro de rede: {type(e).__name__}", kind="network") from e
 
         if resp.status_code != 200:
-            raise ProviderError(self.name, self._error_message(resp), resp.status_code)
+            raise ProviderError(self.name, self._error_message(resp), resp.status_code, kind="http")
 
         try:
             data = resp.json()
             content = data["choices"][0]["message"]["content"] or ""
             usage = data.get("usage") or {}
         except (ValueError, KeyError, IndexError, TypeError) as e:
-            raise ProviderError(self.name, "Resposta em formato inesperado") from e
+            raise ProviderError(self.name, "Resposta em formato inesperado", kind="format") from e
 
         return ProviderResponse(
             content=content,

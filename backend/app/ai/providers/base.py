@@ -18,11 +18,12 @@ class ProviderResponse:
     completion_tokens: int | None = None
 
 class ProviderError(Exception):
-    def __init__(self, provider: str, message: str, status_code: int | None = None):
+    def __init__(self, provider: str, message: str, status_code: int | None = None, kind: str = "unknown"):
         super().__init__(f"[{provider}] {message}")
         self.provider = provider
         self.message = message
         self.status_code = status_code
+        self.kind = kind
 
 class LLMProvider(ABC):
     @property

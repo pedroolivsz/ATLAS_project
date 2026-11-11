@@ -93,8 +93,20 @@ async def test_resposta_malformada(monkeypatch, provider, body):
     with pytest.raises(ProviderError, match="formato inesperado"):
         await provider.chat(MESSAGES)
 
-
 async def test_corpo_200_nao_json(monkeypatch, provider):
     mock_post(monkeypatch, response=httpx.Response(200, text="não é json"))
     with pytest.raises(ProviderError, match="formato inesperado"):
         await provider.chat(MESSAGES)
+
+async def test_kind_do_erro(monkeypatch, provider):
+    cases = [
+        ({"error": httpx.ReadTimeout("x")}, "timeout"),
+        ({"error": httpx.ConnectError("x")}, "network"),
+        ({"response": httpx.Response(500, text="x")}, "http"),
+        ({"response": httpx.Response(200, text="x")}, "format"),
+    ]
+    for kwargs, kind in cases:
+        mock_post(monkeypatch, **kwargs)
+        with pytest.raises(ProviderError) as exc:
+            await provider.chat(MESSAGES)
+        assert exc.value.kind == kind
