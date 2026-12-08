@@ -76,3 +76,11 @@ async def test_limite_zero_e_sessao_nova(repo):
     assert await repo.recent_messages(s.id, 10) == []
     await repo.add_exchange(s.id, "oi", "olá")
     assert await repo.recent_messages(s.id, 0) == []
+
+async def test_historico_ignora_mensagens_nao_publicas(repo):
+    s = await repo.create_session()
+    await repo.add_exchange(s.id, "u0", "a0")
+    await repo.add_exchange(s.id, "[x]", "recusa", "sensitive")
+    await repo.add_exchange(s.id, "u1", "a1")
+    msgs = await repo.recent_messages(s.id, 10)
+    assert [m.content for m in msgs] == ["u0", "a0", "u1", "a1"]

@@ -7,6 +7,7 @@ from app.ai.providers.base import LLMProvider, ProviderError, ProviderResponse
 from app.api.routes.chat import get_provider
 from app.api.deps import get_repository
 from app.api.deps import get_history_limit
+from app.ai.policy_engine import REDACTED
 from app.main import app
 
 
@@ -60,7 +61,8 @@ def test_sucesso_e_mensagens_enviadas(client):
     assert r.status_code == 200
     body = r.json()
     assert body.pop("session_id")
-    assert body == {"reply": "Olá, senhor.", "provider": "fake", "model": "m"}
+    assert body == {"reply": "Olá, senhor.", "provider": "fake", "model": "m",
+                "category": "public", "blocked": False}
     assert fake.received[0].role == "system"
     assert fake.received[0].content == SYSTEM_PROMPT
     assert (fake.received[1].role, fake.received[1].content) == ("user", "oi")
@@ -138,3 +140,42 @@ def test_log_de_erro_sem_mensagem_bruta(client, caplog):
         client.post("/chat", json={"message": "oi"})
     assert "status=error" in caplog.text and "kind=http" in caplog.text and "http_status=401" in caplog.text
     assert "Invalid API Key" not in caplog.text and "sk-abc" not in caplog.text
+
+def test_sensivel_nao_chama_provedor_e_nao_grava_texto(client):
+    fake = FakeProvider()
+    use(fake)
+    r = client.post("/chat", json={"message": "minha senha é hunter2"})
+    body = r.json()
+    assert r.status_code == 200 and body["blocked"] and body["category"] == "sensitive"
+    assert fake.received is None
+    msgs = client.get(f"/sessions/{body['session_id']}").json()["messages"]
+    assert msgs[0]["content"] == REDACTED
+    assert "hunter2" not in str(msgs)
+
+
+def test_confidencial_bloqueado_mantem_texto_original(client):
+    fake = FakeProvider()
+    use(fake)
+    r = client.post("/chat", json={"message": "assunto privado", "confidential": True})
+    body = r.json()
+    assert body["blocked"] and body["category"] == "confidential" and fake.received is None
+    msgs = client.get(f"/sessions/{body['session_id']}").json()["messages"]
+    assert msgs[0]["content"] == "assunto privado"
+
+
+def test_trocas_bloqueadas_ficam_fora_do_historico(client):
+    fake = FakeProvider()
+    use(fake)
+    sid = client.post("/chat", json={"message": "oi"}).json()["session_id"]
+    client.post("/chat", json={"message": "senha: x", "session_id": sid})
+    client.post("/chat", json={"message": "e agora?", "session_id": sid})
+    assert [m.content for m in fake.received[1:]] == ["oi", "Olá, senhor.", "e agora?"]
+
+
+def test_log_de_politica_sem_conteudo(client, caplog):
+    use(FakeProvider())
+    with caplog.at_level(logging.INFO, logger="atlas"):
+        client.post("/chat", json={"message": "minha senha é hunter2"})
+    assert "event=policy_decision" in caplog.text
+    assert "category=sensitive" in caplog.text and "reason=senha" in caplog.text
+    assert "hunter2" not in caplog.text

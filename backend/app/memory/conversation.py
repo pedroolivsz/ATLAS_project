@@ -50,8 +50,10 @@ class ConversationRepository:
     async def get(self, session_id: str) -> tuple[Session, list[StoredMessage]]:
         return await self._run(self._get, session_id)
 
-    async def add_exchange(self, session_id: str, user: str, assistant: str) -> None:
-        await self._run(self._add_exchange, session_id, user, assistant)
+    async def add_exchange(
+        self, session_id: str, user: str, assistant: str, category: str = "public"
+    ) -> None:
+        await self._run(self._add_exchange, session_id, user, assistant, category)
 
     async def recent_messages(self, session_id: str, limit: int) -> list[StoredMessage]:
         return await self._run(self._recent_messages, session_id, limit)
@@ -83,11 +85,17 @@ class ConversationRepository:
         return Session(**dict(row)), [StoredMessage(**dict(m)) for m in msgs]
 
     @staticmethod
-    def _add_exchange(conn: Connection, session_id: str, user: str, assistant: str) -> None:
+    def _add_exchange(
+        conn: Connection, session_id: str, user: str, assistant: str, category: str
+    ) -> None:
         now = _now()
         conn.executemany(
-            "INSERT INTO messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-            [(session_id, "user", user, now), (session_id, "assistant", assistant, now)],
+            "INSERT INTO messages (session_id, role, content, created_at, category) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (session_id, "user", user, now, category),
+                (session_id, "assistant", assistant, now, category),
+            ],
         )
         conn.execute("UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id))
 
@@ -96,7 +104,7 @@ class ConversationRepository:
         rows = conn.execute(
             "SELECT id, role, content, created_at FROM ("
             "SELECT id, role, content, created_at FROM messages "
-            "WHERE session_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+            "WHERE session_id = ? AND category = 'public' ORDER BY id DESC LIMIT ?) ORDER BY id",
             (session_id, limit),
         ).fetchall()
 
