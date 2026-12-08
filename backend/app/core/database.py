@@ -17,6 +17,10 @@ MIGRATIONS = [
     );
     CREATE INDEX idx_messages_session ON messages(session_id, id);
     """,
+        """
+    ALTER TABLE messages ADD COLUMN category TEXT NOT NULL DEFAULT 'public'
+        CHECK (category IN ('public', 'internal', 'confidential', 'sensitive'));
+    """,
 ]
 
 def connect(path: Path) -> sqlite3.Connection:
