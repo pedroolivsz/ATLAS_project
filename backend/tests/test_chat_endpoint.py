@@ -36,10 +36,22 @@ class FakeProvider(LLMProvider):
 def use(provider):
     app.dependency_overrides[get_provider] = lambda: provider
 
-
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
 
+PREFLIGHT = {
+    "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "content-type",
+}
+
+def test_cors_permite_origem_do_frontend(client):
+    r = client.options("/chat", headers={"Origin": "http://localhost:5173", **PREFLIGHT})
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+def test_cors_nao_libera_outras_origens(client):
+    r = client.options("/chat", headers={"Origin": "http://outro.exemplo", **PREFLIGHT})
+    assert "access-control-allow-origin" not in r.headers
 
 def test_sucesso_e_mensagens_enviadas(client):
     fake = FakeProvider()
