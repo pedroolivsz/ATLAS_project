@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     groq_model: str
     db_path: Path = Path(__file__).resolve().parents[3] / "data" / "atlas.db"
     history_messages: int = Field(default=10, ge=0)
+    groq_reasoning_effort: Literal["low", "medium", "high"] | None = "low"
+    groq_max_completion_tokens: int | None = Field(default=2048, gt=0)
+
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = None
+    gemini_max_tokens: int | None = Field(default=None, gt=0)
+    gemini_reasoning_effort: str | None = None
 
 @lru_cache
 def get_settings() -> Settings:

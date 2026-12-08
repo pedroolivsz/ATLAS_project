@@ -29,7 +29,12 @@ def _ms(t0):
 
 def get_provider() -> LLMProvider:
     s = get_settings()
-    return GroqProvider(s.groq_api_key.get_secret_value(), s.groq_model)
+    return GroqProvider(
+        s.groq_api_key.get_secret_value(),
+        s.groq_model,
+        max_tokens=s.groq_max_completion_tokens,
+        reasoning_effort=s.groq_reasoning_effort,
+    )
 
 @router.post("/chat", response_model=ChatReply)
 async def chat(
